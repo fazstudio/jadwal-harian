@@ -2061,5 +2061,5 @@ code {
 /* Login pemilik */
 .login-overlay { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: #090C10; }
 .login-box { display: grid; gap: 12px; width: 100%; max-width: 320px; }
-.login-box input { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #334155; background: #12161E; color: inherit; font: inherit; }
+.login-box input { user-select: text; -webkit-user-select: text; pointer-events: auto; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #334155; background: #12161E; color: inherit; font: inherit; }
 .login-box p { min-height: 1.2em; margin: 0; color: #fca5a5; }
