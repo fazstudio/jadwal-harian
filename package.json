@@ -1,0 +1,25 @@
+{
+  "name": "jadwal-harian",
+  "version": "1.2.0",
+  "description": "Aplikasi Android produktivitas & pengingat jadwal harian dengan OTA Live Update, eskalasi notifikasi lokal 1 jam sekali (maks 5x), kalender bulanan, offline cache, dan sinkronisasi realtime Firestore.",
+  "private": true,
+  "scripts": {
+    "vendor": "esbuild scripts/firebase-entry.js --bundle --minify --format=esm --target=es2020 --outfile=public/vendor/firebase.js",
+    "sync": "npm run vendor && cap sync android",
+    "open": "cap open android",
+    "copy": "npm run vendor && cap copy android",
+    "release": "node scripts/release.mjs",
+    "build:apk": "npm run vendor && cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capgo/capacitor-updater": "8.54.10"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "esbuild": "^0.25.12",
+    "firebase": "^10.14.1"
+  }
+}

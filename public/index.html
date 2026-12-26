@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://raw.githubusercontent.com; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no"
+  />
+  <meta name="theme-color" content="#090C10" />
+  <meta name="color-scheme" content="dark" />
+  <meta
+    name="description"
+    content="Aplikasi Android produktivitas & pengingat jadwal harian dengan OTA Live Update, Firestore realtime, mode offline, dan eskalasi notifikasi lokal."
+  />
+  <title>Jadwal Harian</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-main">
+        <div class="header-title-group">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="18" rx="3" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+              <path d="M9 15l2 2 4-4" />
+            </svg>
+          </div>
+          <div class="header-text">
+            <h1 id="headerTitle">Jadwal Harian</h1>
+            <p class="header-date" id="currentDateText">Memuat tanggal...</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="status-chip"
+          id="connStatusChip"
+          title="Status koneksi & sinkronisasi"
+        >
+          <span class="status-dot" id="connStatusDot"></span>
+          <span id="connStatusLabel">Menyambung</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="app-content">
+      <!-- Banner konfigurasi Firebase (jika placeholder belum diganti) -->
+      <section class="banner banner-info hidden" id="configBanner" role="status">
+        <div class="banner-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>Konfigurasi Firebase Diperlukan</strong>
+          <p>
+            Isi <code>FIREBASE_CONFIG</code> di <code>public/app.js</code> agar jadwal tersinkronisasi realtime ke Firestore. Saat ini data tetap disimpan lokal di HP.
+          </p>
+        </div>
+      </section>
+
+      <!-- Banner mode offline -->
+      <section class="banner banner-offline hidden" id="offlineBanner" role="status">
+        <div class="banner-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="1" y1="1" x2="23" y2="23" />
+            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+            <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39" />
+            <path d="M10.71 5.05A16 16 0 0 1 22.58 9" />
+            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+            <line x1="12" y1="20" x2="12.01" y2="20" />
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>Mode Offline Aktif</strong>
+          <p id="offlineBannerDesc">Menampilkan cache lokal. Perubahan akan otomatis disinkronkan saat internet kembali.</p>
+        </div>
+      </section>
+
+      <!-- Banner izin notifikasi -->
+      <section class="banner banner-warn hidden" id="notifBanner" role="alert">
+        <div class="banner-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>Izin Notifikasi Belum Aktif</strong>
+          <p>Aktifkan izin notifikasi agar pengingat eskalasi tiap 1 jam dapat berbunyi tepat waktu.</p>
+          <button type="button" class="banner-btn" id="grantNotifBtn">Aktifkan Izin</button>
+        </div>
+      </section>
+
+      <!-- Banner izin Exact Alarm (Android 12+) -->
+      <section class="banner banner-warn hidden" id="exactAlarmBanner" role="alert">
+        <div class="banner-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2.5 1.5" />
+            <path d="M5 3L2 6" />
+            <path d="M22 6l-3-3" />
+          </svg>
+        </div>
+        <div class="banner-body">
+          <strong>Alarm Tepat Waktu Nonaktif</strong>
+          <p>Pada Android 12+, izinkan "Alarm &amp; pengingat" agar notifikasi tidak tertunda mode hemat daya.</p>
+          <button type="button" class="banner-btn" id="grantExactAlarmBtn">Buka Pengaturan</button>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           VIEW 1: BERANDA
+           =============================================================== -->
+      <section id="viewHome" class="view-section active" aria-label="Beranda">
+        <!-- Statistik Dashboard Atas -->
+        <div class="stats-grid" role="group" aria-label="Ringkasan jadwal">
+          <button type="button" class="stat-card" data-stat-tab="today">
+            <span class="stat-label">Hari Ini</span>
+            <strong class="stat-value stat-accent" id="statToday">0</strong>
+            <span class="stat-sub" id="statTodaySub">Jadwal aktif</span>
+          </button>
+          <button type="button" class="stat-card" data-stat-tab="pending">
+            <span class="stat-label">Pending</span>
+            <strong class="stat-value stat-pending" id="statPending">0</strong>
+            <span class="stat-sub" id="statPendingSub">Menunggu OK</span>
+          </button>
+          <button type="button" class="stat-card" data-stat-tab="done">
+            <span class="stat-label">Selesai</span>
+            <strong class="stat-value stat-ack" id="statDone">0</strong>
+            <span class="stat-sub">Terkonfirmasi</span>
+          </button>
+        </div>
+
+        <!-- Spotlight Jadwal Terdekat -->
+        <section class="next-up-card hidden" id="nextUpCard" aria-label="Jadwal terdekat">
+          <!-- Diisi oleh app.js -->
+        </section>
+
+        <!-- Search & Filter -->
+        <div class="controls-block">
+          <div class="search-box">
+            <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="search"
+              id="searchInput"
+              placeholder="Cari jadwal, kategori, atau sub-task..."
+              autocomplete="off"
+              aria-label="Cari jadwal"
+            />
+            <button type="button" class="search-clear hidden" id="searchClearBtn" aria-label="Hapus pencarian">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Filter Kategori Cepat -->
+          <div class="category-strip" role="group" aria-label="Filter kategori">
+            <button type="button" class="cat-chip active" data-cat-filter="all">Semua</button>
+            <button type="button" class="cat-chip cat-sekolah" data-cat-filter="sekolah">
+              <span class="cat-dot"></span>Sekolah/TKJ
+            </button>
+            <button type="button" class="cat-chip cat-multimedia" data-cat-filter="multimedia">
+              <span class="cat-dot"></span>Multimedia/Event
+            </button>
+            <button type="button" class="cat-chip cat-project" data-cat-filter="project">
+              <span class="cat-dot"></span>Project/Coding
+            </button>
+            <button type="button" class="cat-chip cat-pribadi" data-cat-filter="pribadi">
+              <span class="cat-dot"></span>Pribadi
+            </button>
+          </div>
+
+          <!-- Tab Filter Waktu & Status -->
+          <div class="filter-tabs" role="tablist" aria-label="Filter daftar jadwal">
+            <button type="button" class="filter-tab active" data-filter="today" role="tab" aria-selected="true">
+              Hari Ini <span class="tab-count" id="countToday">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="upcoming" role="tab" aria-selected="false">
+              Mendatang <span class="tab-count" id="countUpcoming">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="pending" role="tab" aria-selected="false">
+              Pending <span class="tab-count" id="countPending">0</span>
+            </button>
+            <button type="button" class="filter-tab" data-filter="done" role="tab" aria-selected="false">
+              Selesai <span class="tab-count" id="countDone">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Daftar Jadwal -->
+        <div class="list-section">
+          <div class="list-meta-row">
+            <h2 id="listSectionTitle">Jadwal Hari Ini</h2>
+            <span class="swipe-hint">Geser kartu untuk aksi cepat</span>
+          </div>
+          <div id="scheduleList" class="schedule-list" aria-live="polite">
+            <!-- Diisi oleh app.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           VIEW 2: KALENDER BULANAN
+           =============================================================== -->
+      <section id="viewCalendar" class="view-section hidden" aria-label="Kalender Bulanan">
+        <div class="panel calendar-panel">
+          <div class="calendar-toolbar">
+            <button type="button" class="icon-btn" id="calPrevBtn" aria-label="Bulan sebelumnya">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6" />
+              </svg>
+            </button>
+            <div class="calendar-month-wrap">
+              <h2 id="calMonthLabel">Bulan Tahun</h2>
+              <button type="button" class="text-link-btn" id="calTodayBtn">Hari Ini</button>
+            </div>
+            <button type="button" class="icon-btn" id="calNextBtn" aria-label="Bulan berikutnya">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>Sen</span>
+            <span>Sel</span>
+            <span>Rab</span>
+            <span>Kam</span>
+            <span>Jum</span>
+            <span>Sab</span>
+            <span>Min</span>
+          </div>
+
+          <div class="calendar-grid" id="calendarGrid" role="grid" aria-label="Tanggal kalender">
+            <!-- Diisi oleh app.js -->
+          </div>
+
+          <div class="calendar-legend">
+            <span class="legend-item"><span class="legend-dot dot-pending"></span>Pending</span>
+            <span class="legend-item"><span class="legend-dot dot-high"></span>Prioritas Tinggi</span>
+            <span class="legend-item"><span class="legend-dot dot-ack"></span>Selesai</span>
+          </div>
+        </div>
+
+        <div class="list-section">
+          <div class="list-meta-row">
+            <h2 id="calSelectedDateTitle">Jadwal Tanggal Dipilih</h2>
+            <button type="button" class="btn-inline-accent" id="calAddForDateBtn">+ Tambah</button>
+          </div>
+          <div id="calendarScheduleList" class="schedule-list">
+            <!-- Diisi oleh app.js -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ===============================================================
+           VIEW 3: PENGATURAN
+           =============================================================== -->
+      <section id="viewSettings" class="view-section hidden" aria-label="Pengaturan">
+        <!-- Kartu OTA Live Update -->
+        <div class="panel settings-panel">
+          <div class="settings-card-head">
+            <div class="settings-icon accent">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            </div>
+            <div class="settings-head-text">
+              <h2>Pembaruan Aplikasi (OTA)</h2>
+              <p>Update UI &amp; fitur langsung tanpa build ulang APK.</p>
+            </div>
+          </div>
+
+          <div class="info-rows">
+            <div class="info-row">
+              <span>Versi terpasang</span>
+              <strong id="settingsAppVersion">v1.1.0</strong>
+            </div>
+            <div class="info-row">
+              <span>Mode runtime</span>
+              <strong id="settingsRuntimeMode">Web Preview</strong>
+            </div>
+            <div class="info-row">
+              <span>Status cek terakhir</span>
+              <strong id="settingsUpdateStatus">Belum dicek</strong>
+            </div>
+          </div>
+
+          <div class="settings-btn-row">
+            <button type="button" class="btn btn-primary" id="manualCheckUpdateBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10" />
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+              </svg>
+              Cek Update
+            </button>
+          </div>
+        </div>
+
+        <!-- Kartu Izin Android -->
+        <div class="panel settings-panel">
+          <div class="settings-card-head">
+            <div class="settings-icon warn">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            </div>
+            <div class="settings-head-text">
+              <h2>Notifikasi &amp; Alarm Tepat Waktu</h2>
+              <p>Pastikan izin aktif agar eskalasi &amp; snooze berjalan akurat.</p>
+            </div>
+          </div>
+
+          <div class="info-rows">
+            <div class="info-row">
+              <span>Izin Notifikasi</span>
+              <span class="pill-status" id="settingsNotifStatus">Memeriksa...</span>
+            </div>
+            <div class="info-row">
+              <span>Exact Alarm (Android 12+)</span>
+              <span class="pill-status" id="settingsAlarmStatus">Memeriksa...</span>
+            </div>
+          </div>
+
+          <div class="settings-btn-row">
+            <button type="button" class="btn btn-secondary" id="settingsNotifBtn">Atur Notifikasi</button>
+            <button type="button" class="btn btn-secondary" id="settingsAlarmBtn">Atur Exact Alarm</button>
+          </div>
+        </div>
+
+        <!-- Kartu Offline Cache & Sinkronisasi -->
+        <div class="panel settings-panel">
+          <div class="settings-card-head">
+            <div class="settings-icon success">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <ellipse cx="12" cy="5" rx="9" ry="3" />
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
+              </svg>
+            </div>
+            <div class="settings-head-text">
+              <h2>Cache Offline &amp; Sinkronisasi</h2>
+              <p>Data tetap tersedia saat tanpa sinyal &amp; otomatis sync saat online.</p>
+            </div>
+          </div>
+
+          <div class="info-rows">
+            <div class="info-row">
+              <span>Jadwal tersimpan di cache</span>
+              <strong id="settingsCacheCount">0 item</strong>
+            </div>
+            <div class="info-row">
+              <span>Antrean sinkronisasi offline</span>
+              <strong id="settingsOutboxCount">0 aksi</strong>
+            </div>
+            <div class="info-row">
+              <span>Status jaringan</span>
+              <strong id="settingsNetworkState">Online</strong>
+            </div>
+          </div>
+
+          <div class="settings-btn-row single">
+            <button type="button" class="btn btn-secondary" id="forceSyncBtn">Sinkronkan ke Firestore</button>
+          </div>
+        </div>
+
+        <!-- Info Ringkas -->
+        <div class="panel settings-panel about-panel">
+          <h3>Tentang Jadwal Harian</h3>
+          <p>
+            Eskalasi otomatis <strong>5x setiap 1 jam</strong> (<code>+0j</code> s/d <code>+4j</code>), dukungan <strong>Snooze +15 / +30 menit</strong>, jadwal berulang, sub-task checklist, dan <strong>OTA Live Update</strong> via <code>@capgo/capacitor-updater</code>.
+          </p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Floating Action Button (+) -->
+  <button type="button" class="fab" id="fabAddBtn" aria-label="Tambah jadwal baru">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="12" y1="5" x2="12" y2="19" />
+      <line x1="5" y1="12" x2="19" y2="12" />
+    </svg>
+  </button>
+
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav" aria-label="Navigasi utama">
+    <button type="button" class="nav-item active" data-view="home" aria-current="page">
+      <span class="nav-icon">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />
+        </svg>
+      </span>
+      <span class="nav-label">Beranda</span>
+    </button>
+    <button type="button" class="nav-item" data-view="calendar">
+      <span class="nav-icon">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="18" rx="3" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </svg>
+      </span>
+      <span class="nav-label">Kalender</span>
+    </button>
+    <button type="button" class="nav-item" data-view="settings">
+      <span class="nav-icon">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      </span>
+      <span class="nav-label">Pengaturan</span>
+    </button>
+  </nav>
+
+  <!-- =================================================================
+       MODAL / BOTTOM SHEET: TAMBAH & EDIT JADWAL
+       ================================================================= -->
+  <div class="modal-backdrop hidden" id="scheduleModal" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+    <div class="modal-sheet modal-sheet-tall">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div>
+          <h3 id="scheduleModalTitle">Tambah Jadwal</h3>
+          <p class="sheet-subtitle">Pengingat otomatis 5x tiap 1 jam (+0j s/d +4j)</p>
+        </div>
+        <button type="button" class="icon-btn" id="closeScheduleModalBtn" aria-label="Tutup form">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="scheduleForm" class="sheet-form" novalidate>
+        <div class="sheet-scroll">
+          <div class="field-group">
+            <label for="titleInput">Judul kegiatan</label>
+            <input
+              type="text"
+              id="titleInput"
+              name="title"
+              placeholder="Contoh: Briefing event, Presentasi TKJ, Coding fitur"
+              maxlength="120"
+              autocomplete="off"
+              required
+            />
+          </div>
+
+          <div class="field-group">
+            <label for="scheduledAtInput">Waktu mulai</label>
+            <input
+              type="datetime-local"
+              id="scheduledAtInput"
+              name="scheduledAt"
+              required
+            />
+            <div class="quick-chips" role="group" aria-label="Pilihan waktu cepat">
+              <button type="button" class="chip-btn" data-preset="15m">+15 menit</button>
+              <button type="button" class="chip-btn" data-preset="1h">+1 jam</button>
+              <button type="button" class="chip-btn" data-preset="3h">+3 jam</button>
+              <button type="button" class="chip-btn" data-preset="tomorrow8">Besok 08:00</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label>Kategori</label>
+            <div class="option-grid two-col" id="categoryPicker" role="radiogroup" aria-label="Pilih kategori">
+              <button type="button" class="opt-pill cat-sekolah active" data-cat-value="sekolah">
+                <span class="cat-dot"></span>Sekolah/TKJ
+              </button>
+              <button type="button" class="opt-pill cat-multimedia" data-cat-value="multimedia">
+                <span class="cat-dot"></span>Multimedia/Event
+              </button>
+              <button type="button" class="opt-pill cat-project" data-cat-value="project">
+                <span class="cat-dot"></span>Project/Coding
+              </button>
+              <button type="button" class="opt-pill cat-pribadi" data-cat-value="pribadi">
+                <span class="cat-dot"></span>Pribadi
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label>Tingkat Prioritas</label>
+            <div class="option-grid three-col" id="priorityPicker" role="radiogroup" aria-label="Pilih prioritas">
+              <button type="button" class="opt-pill prio-high" data-prio-value="high">
+                <span class="prio-dot"></span>Tinggi
+              </button>
+              <button type="button" class="opt-pill prio-medium active" data-prio-value="medium">
+                <span class="prio-dot"></span>Sedang
+              </button>
+              <button type="button" class="opt-pill prio-low" data-prio-value="low">
+                <span class="prio-dot"></span>Rendah
+              </button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label>Pengulangan (Recurring)</label>
+            <div class="option-grid three-col" id="recurrencePicker" role="radiogroup" aria-label="Pilih pengulangan">
+              <button type="button" class="opt-pill active" data-rec-value="none">Sekali</button>
+              <button type="button" class="opt-pill" data-rec-value="daily">Harian</button>
+              <button type="button" class="opt-pill" data-rec-value="weekly">Mingguan</button>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="subtaskInput">Sub-task / Checklist <span class="label-opt">(opsional)</span></label>
+            <div class="subtask-add-row">
+              <input
+                type="text"
+                id="subtaskInput"
+                placeholder="Misal: Bawa kamera, kabel HDMI..."
+                maxlength="100"
+                autocomplete="off"
+              />
+              <button type="button" class="btn btn-secondary btn-add-sub" id="addSubtaskBtn">+ Tambah</button>
+            </div>
+            <ul class="draft-subtask-list" id="draftSubtaskList"></ul>
+          </div>
+
+          <div class="field-group">
+            <label for="notesInput">Catatan singkat <span class="label-opt">(opsional)</span></label>
+            <textarea
+              id="notesInput"
+              rows="2"
+              maxlength="500"
+              placeholder="Detail lokasi, link, atau hal penting lainnya..."
+            ></textarea>
+          </div>
+        </div>
+
+        <div class="sheet-footer">
+          <button type="button" class="btn btn-secondary" id="cancelScheduleBtn">Batal</button>
+          <button type="submit" class="btn btn-primary" id="submitBtn">Simpan Jadwal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       MODAL: SNOOZE (+15 / +30 / +60 MENIT)
+       ================================================================= -->
+  <div class="modal-backdrop hidden" id="snoozeModal" role="dialog" aria-modal="true" aria-labelledby="snoozeModalTitle">
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <h3 id="snoozeModalTitle">Tunda Pengingat</h3>
+      <p id="snoozeModalDesc">Pilih berapa lama notifikasi akan ditunda. Jadwal eskalasi 5x akan disesuaikan ulang.</p>
+      <div class="snooze-options">
+        <button type="button" class="btn snooze-choice-btn" data-snooze-min="15">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>+15 menit</span>
+        </button>
+        <button type="button" class="btn snooze-choice-btn" data-snooze-min="30">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>+30 menit</span>
+        </button>
+        <button type="button" class="btn snooze-choice-btn" data-snooze-min="60">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+          <span>+1 jam</span>
+        </button>
+      </div>
+      <div class="modal-actions single">
+        <button type="button" class="btn btn-secondary" id="cancelSnoozeBtn">Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       MODAL: KONFIRMASI HAPUS
+       ================================================================= -->
+  <div class="modal-backdrop hidden" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <h3 id="deleteModalTitle">Hapus jadwal ini?</h3>
+      <p id="deleteModalDesc">Jadwal akan dihapus dari Firestore dan seluruh sisa notifikasi lokal akan dibatalkan.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="cancelDeleteBtn">Batal</button>
+        <button type="button" class="btn btn-danger" id="confirmDeleteBtn">Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       MODAL: OTA UPDATE TERSEDIA
+       ================================================================= -->
+  <div class="modal-backdrop hidden" id="updateModal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle">
+    <div class="modal-sheet update-sheet">
+      <div class="update-badge-row">
+        <span class="update-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          Update Baru Tersedia
+        </span>
+      </div>
+      <h3 id="updateModalTitle">Pembaruan Aplikasi Siap</h3>
+      <div class="version-compare" aria-label="Perbandingan versi">
+        <span class="ver-chip ver-old" id="updateCurrentVer">v1.1.0</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </svg>
+        <span class="ver-chip ver-new" id="updateNewVer">v1.2.0</span>
+      </div>
+      <p class="update-notes" id="updateNotesText">
+        Versi terbaru membawa peningkatan performa dan perbaikan tampilan.
+      </p>
+
+      <!-- Progress bar saat download & install -->
+      <div class="update-progress-wrap hidden" id="updateProgressWrap">
+        <div class="update-progress-meta">
+          <span id="updateProgressLabel">Mengunduh pembaruan...</span>
+          <strong id="updateProgressPercent">0%</strong>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="updateProgressFill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Error box jika gagal -->
+      <div class="update-error-box hidden" id="updateErrorBox"></div>
+
+      <div class="modal-actions" id="updateModalActions">
+        <button type="button" class="btn btn-secondary" id="laterUpdateBtn">Nanti</button>
+        <button type="button" class="btn btn-primary" id="confirmUpdateBtn">OK, Update Sekarang</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast feedback -->
+  <div class="toast-region" aria-live="assertive" aria-atomic="true">
+    <div class="toast hidden" id="toast"></div>
+
+  <div class="login-overlay hidden" id="loginModal">
+    <form class="login-box" id="loginForm">
+      <h2>Masuk</h2>
+      <input type="email" id="loginEmail" placeholder="Email" autocomplete="username" required />
+      <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password" required />
+      <p id="loginError" role="alert"></p>
+      <button type="submit" class="btn btn-primary">Masuk</button>
+    </form>
+  </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

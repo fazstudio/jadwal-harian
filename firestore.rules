@@ -1,0 +1,130 @@
+rules_version = '2';
+
+// =========================================================================
+// Jadwal Harian — Firestore Security Rules (v1.1 + Validasi Skema)
+// =========================================================================
+// Hanya SATU akun pemilik (Firebase Auth) yang boleh membaca & menulis.
+// GANTI 'GANTI_DENGAN_UID_PEMILIK' dengan UID dari Authentication > Users.
+// =========================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'OsZ6VC7g4BdjyxAwRx9U4WtRMQY2';
+    }
+
+    function intAt(list, i) {
+      return list.size() <= i || list[i] is int;
+    }
+
+    function isValidNotifIds(ids) {
+      return ids is list && ids.size() <= 5
+          && intAt(ids, 0) && intAt(ids, 1) && intAt(ids, 2) && intAt(ids, 3) && intAt(ids, 4);
+    }
+
+    // Field waktu yang berubah wajib berasal dari server.
+    function serverTimeIfChanged(field, changed) {
+      return !(field in changed) || request.resource.data[field] == request.time;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['sekolah', 'multimedia', 'project', 'pribadi'];
+    }
+
+    function isValidPriority(prio) {
+      return prio in ['high', 'medium', 'low'];
+    }
+
+    function isValidRecurrence(rec) {
+      return rec in ['none', 'daily', 'weekly'];
+    }
+
+    function isValidOptionalFields(data) {
+      return (!('category' in data) || isValidCategory(data.category))
+          && (!('priority' in data) || isValidPriority(data.priority))
+          && (!('recurrence' in data) || isValidRecurrence(data.recurrence))
+          && (!('subtasks' in data) || (data.subtasks is list && data.subtasks.size() <= 30))
+          && (!('snoozeCount' in data) || (data.snoozeCount is int && data.snoozeCount >= 0 && data.snoozeCount <= 100))
+          && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+          && (!('parentId' in data) || (data.parentId is string && data.parentId.size() <= 100));
+    }
+
+    match /schedules/{scheduleId} {
+      // Membaca daftar jadwal
+      allow read: if isOwner();
+
+      // Membuat jadwal baru dengan validasi field wajib & opsional
+      allow create: if isOwner()
+                    && request.resource.data.keys().hasAll([
+                        'title',
+                        'scheduledAt',
+                        'status',
+                        'notifIds',
+                        'createdAt'
+                      ])
+                    && request.resource.data.keys().hasOnly([
+                        'title',
+                        'scheduledAt',
+                        'status',
+                        'notifIds',
+                        'createdAt',
+                        'category',
+                        'priority',
+                        'recurrence',
+                        'subtasks',
+                        'snoozeCount',
+                        'parentId',
+                        'notes',
+                        'updatedAt'
+                      ])
+                    && request.resource.data.title is string
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 120
+                    && request.resource.data.scheduledAt is timestamp
+                    && request.resource.data.status == 'PENDING'
+                    && isValidNotifIds(request.resource.data.notifIds)
+                    && request.resource.data.createdAt == request.time
+                    && isValidOptionalFields(request.resource.data);
+
+      // Update jadwal: ACK (PENDING -> ACK), Snooze, Checklist Sub-task, atau Edit jadwal
+      allow update: if isOwner()
+                    && request.resource.data.title is string
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 120
+                    && request.resource.data.scheduledAt is timestamp
+                    && isValidNotifIds(request.resource.data.notifIds)
+                    && serverTimeIfChanged('ackedAt', request.resource.data.diff(resource.data).affectedKeys())
+                    && serverTimeIfChanged('snoozedAt', request.resource.data.diff(resource.data).affectedKeys())
+                    && serverTimeIfChanged('updatedAt', request.resource.data.diff(resource.data).affectedKeys())
+                    && request.resource.data.status in ['PENDING', 'ACK']
+                    && (
+                      // Tidak mengizinkan ACK kembali ke PENDING secara tidak sengaja
+                      resource.data.status == 'PENDING'
+                      || request.resource.data.status == 'ACK'
+                    )
+                    && isValidOptionalFields(request.resource.data)
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'title',
+                        'scheduledAt',
+                        'status',
+                        'notifIds',
+                        'category',
+                        'priority',
+                        'recurrence',
+                        'subtasks',
+                        'snoozedAt',
+                        'snoozeCount',
+                        'ackedAt',
+                        'notes',
+                        'updatedAt'
+                      ]);
+
+      // Menghapus jadwal
+      allow delete: if isOwner();
+    }
+
+    // Tolak semua koleksi lain secara default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

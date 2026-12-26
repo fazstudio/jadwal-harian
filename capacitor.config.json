@@ -1,0 +1,32 @@
+{
+  "appId": "com.jadwalharian.app",
+  "appName": "Jadwal Harian",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_schedule",
+      "iconColor": "#38BDF8"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "updateUrl": "",
+      "channelUrl": "",
+      "resetWhenUpdate": true,
+      "httpsOnly": true,
+      "allowModifyUrl": false,
+      "allowModifyAppId": false,
+      "allowManualBundleError": false,
+      "allowSetDefaultChannel": false,
+      "publicKey": "-----BEGIN RSA PUBLIC KEY-----\nMIIBCgKCAQEAnjtOdXv3h5RC2a7UkDN77gk42Hqopj49iiL5RejNzuXFzTB7+yOk\nVUv0pHP6041nO6NmepaW+ztYVqW+KHo5sf4/OOTOLRWfGB464W8avZZRuaesydtN\nrQhdeblRsdGz1Z8hZ2FKowpcA5lYmImShrDkLXrbgCBqS2UaWdAroR3QbsA7UAiX\nPD8OxYmpsxM4NX8IUcyjhnbKqrwDCuRuy7RJvfNkh13rF/bgLiTNFBKe9E4MIltk\nrLrTXG9BLxH4K5L+6KpT4aMUzr2XlbT7F1O2BLXhuK7pFOylMMNo4xdDAlng9tRo\npBUcNxWSrbNyg6s7ob3DZ5yP5yZJUjPc3wIDAQAB\n-----END RSA PUBLIC KEY-----\n"
+    }
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
