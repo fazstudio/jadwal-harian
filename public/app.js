@@ -33,7 +33,7 @@ const FIREBASE_CONFIG = {
   appId: '1:527097511112:web:3e246862d34de9a914b9fd',
 };
 
-const CURRENT_VERSION = '1.2.2';
+const CURRENT_VERSION = '1.2.3';
 const VERSION_CHECK_URL =
   'https://raw.githubusercontent.com/fazstudio/jadwal-harian/main/version.json';
 
@@ -87,6 +87,8 @@ let db = null;
 let unsubscribeSnapshot = null;
 let schedules = [];
 let outbox = [];
+let isResyncingPendingNotifications = false;
+let pendingNotificationResyncRequested = false;
 
 let activeView = 'home'; // 'home' | 'calendar' | 'settings'
 let activeTabFilter = 'today'; // 'today' | 'upcoming' | 'pending' | 'done'
@@ -107,6 +109,7 @@ let isSyncingOutbox = false;
 
 let isFirebaseReady = false;
 let isFirestoreConnected = false;
+let localNotificationsReady = false;
 let notifPermissionState = 'unknown';
 let exactAlarmState = 'unknown';
 
@@ -979,6 +982,7 @@ async function setupLocalNotifications() {
 
   await requestNotificationPermission();
   await checkExactAlarmPermission();
+  localNotificationsReady = true;
 }
 
 async function requestNotificationPermission() {
@@ -1097,6 +1101,18 @@ async function scheduleEscalationNotifications({ scheduleId, title, baseDate, no
     });
   }
 
+  if (notifications.length === 0 && baseDate.getTime() <= now) {
+    notifications.push({
+      id: notifIds[0],
+      title: `Jadwal terlewat: ${title}`,
+      body: `Jadwal ${title} sudah terlewat. Segera periksa kembali.`,
+      channelId: CHANNEL_ID,
+      actionTypeId: ACTION_TYPE_ID,
+      schedule: { at: new Date(now + 10_000), allowWhileIdle: true },
+      extra: { scheduleId, notifIds, attempt: ESCALATION_COUNT, overdue: true },
+    });
+  }
+
   if (notifications.length === 0) return { scheduledCount: 0, mode: 'native' };
   const perm = await LocalNotifications.checkPermissions();
   if (perm?.display !== 'granted') {
@@ -1127,6 +1143,53 @@ async function scheduleTestNotification() {
       },
     ],
   });
+}
+
+async function resyncPendingNotifications() {
+  if (!isNativePlatform || !hasLocalNotifPlugin) return;
+  if (isResyncingPendingNotifications) {
+    pendingNotificationResyncRequested = true;
+    return;
+  }
+
+  isResyncingPendingNotifications = true;
+  try {
+    do {
+      pendingNotificationResyncRequested = false;
+      const pendingSchedules = schedules.filter((item) => item.status === 'PENDING');
+      for (const item of pendingSchedules) {
+        try {
+          const baseDate = getScheduleDate(item);
+          if (!baseDate) {
+            throw new Error('Waktu jadwal tidak valid.');
+          }
+
+          let notifIds = item.notifIds;
+          if (
+            !Array.isArray(notifIds) ||
+            notifIds.length !== ESCALATION_COUNT ||
+            !notifIds.every((id) => Number.isInteger(Number(id)) && Number(id) > 0)
+          ) {
+            notifIds = generateNotifIds(ESCALATION_COUNT);
+            item.notifIds = notifIds;
+            saveCache();
+          }
+
+          await cancelScheduleNotifications(notifIds);
+          await scheduleEscalationNotifications({
+            scheduleId: item.id,
+            title: item.title,
+            baseDate,
+            notifIds,
+          });
+        } catch (err) {
+          console.error(`Gagal memulihkan notifikasi jadwal ${item.id}:`, err);
+        }
+      }
+    } while (pendingNotificationResyncRequested);
+  } finally {
+    isResyncingPendingNotifications = false;
+  }
 }
 
 async function cancelScheduleNotifications(notifIds) {
@@ -1226,6 +1289,9 @@ function subscribeToSchedules() {
       );
       schedules = sortSchedulesList([...remoteDocs, ...pendingLocalItems]);
       saveCache();
+      if (isNativePlatform && localNotificationsReady) {
+        void resyncPendingNotifications();
+      }
 
       setConnectionStatus(
         navigator.onLine
@@ -2792,6 +2858,9 @@ async function bootstrap() {
 
   // 4. Setup notifikasi lokal & cek izin
   await setupLocalNotifications();
+  if (isNativePlatform) {
+    await resyncPendingNotifications();
+  }
 
   // 5. Cek OTA update di background tanpa menghambat pembukaan app
   setTimeout(() => {
