@@ -1,6 +1,7 @@
 {
   "version": "1.2.1",
-  "url": "https://raw.githubusercontent.com/fazstudio/jadwal-harian/main/dist.zip",
-  "checksum": "ISI_SHA256_DIST_ZIP",
-  "notes": "Update terbaru"
+  "url": "https://raw.githubusercontent.com/fazstudio/jadwal-harian/main/dist-1.2.1.zip_encrypted.zip",
+  "checksum": "022366ab82edc0cc77bc42d04b6a4520886403d1be9a924efe0f9e92cefb6de070a0f6c14de2c0ac6339c779bd81869b3fe5fadfd15cc6834f5edd40e1b096adac304326b43e8078d879961716ee203cfd1708389a1f2c895597a6cb10d04f55e3669d8e1eb95f7eabb36631752c8d9526726a2de60773663ca8efc6b46bba91e40eff5059cb4cf32e6c50a5f30180a8c9671e1a5418a53a4cce96ed72da02d77dd6b758e3db81110077909ce327a7c5fd7441d711af07584c06a42a4700a5f185d2734df78d5a1dc15af6cff2351fca5a9b1c78d29297f64eabf5493ff0e4c87dc4adfe1c1a418a2cd79a551aff76ceb9a6dc76b92cfebffd08cffca47a574d",
+  "sessionKey": "Z7P7X0yRXg770Fn6rY3a6w==:li2M5B2kKvNJYJasMi3A4Plz1YFtGe5ps8HiHYEKPLErF+iqmoYvSqw2qROYZBYSGIwCOwEth4VmwxVVsqxQ03sZnTiaiK/CJ2KTkVKdvXxl1OG8fyOdEkxw2VXGFgjTFqqzASgO45x4ool6t7cay1NxFjs7Abr7Fe3D1u0A9IUQnC8/+/I9tPxyjbKlnTl2aEhJyBNXSDMJOY5fna2vNDyRtw6oknp5x2xLJKeIiJZs+GTV6McVZ9BFs4mE3xzpJ0wBEmgqrGCjgixASRhDCWe689IbtgNaLYqKY0rnrzrRBRR8UA5kcrJHObkYoS7o1XWG7bi+4unlRX3ppCIKPg==",
+  "notes": "fix: OTA update"
 }
