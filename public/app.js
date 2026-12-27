@@ -33,12 +33,12 @@ const FIREBASE_CONFIG = {
   appId: '1:527097511112:web:3e246862d34de9a914b9fd',
 };
 
-const CURRENT_VERSION = '1.2.1';
+const CURRENT_VERSION = '1.2.2';
 const VERSION_CHECK_URL =
   'https://raw.githubusercontent.com/fazstudio/jadwal-harian/main/version.json';
 
 const COLLECTION_NAME = 'schedules';
-const CHANNEL_ID = 'jadwal-harian-reminder';
+const CHANNEL_ID = 'jadwal-harian-reminder-v2';
 const ACTION_TYPE_ID = 'JADWAL_ESCALATION';
 const ESCALATION_COUNT = 5; // +0j, +1j, +2j, +3j, +4j
 const HOUR_MS = 60 * 60 * 1000;
@@ -183,6 +183,7 @@ const el = {
   settingsAlarmStatus: document.getElementById('settingsAlarmStatus'),
   settingsNotifBtn: document.getElementById('settingsNotifBtn'),
   settingsAlarmBtn: document.getElementById('settingsAlarmBtn'),
+  testNotifBtn: document.getElementById('testNotifBtn'),
   settingsCacheCount: document.getElementById('settingsCacheCount'),
   settingsOutboxCount: document.getElementById('settingsOutboxCount'),
   settingsNetworkState: document.getElementById('settingsNetworkState'),
@@ -1075,7 +1076,7 @@ async function scheduleEscalationNotifications({ scheduleId, title, baseDate, no
   for (let i = 0; i < ESCALATION_COUNT; i++) {
     let fireTime = baseDate.getTime() + i * HOUR_MS;
     if (i === 0 && fireTime <= now && fireTime >= now - 60 * 1000) {
-      fireTime = now + 2000;
+      fireTime = now + 5000;
     }
     if (fireTime <= now) continue;
 
@@ -1097,8 +1098,35 @@ async function scheduleEscalationNotifications({ scheduleId, title, baseDate, no
   }
 
   if (notifications.length === 0) return { scheduledCount: 0, mode: 'native' };
+  const perm = await LocalNotifications.checkPermissions();
+  if (perm?.display !== 'granted') {
+    throw new Error(`Izin notifikasi belum diberikan (status: ${perm?.display || 'unknown'}).`);
+  }
   await LocalNotifications.schedule({ notifications });
   return { scheduledCount: notifications.length, mode: 'native' };
+}
+
+async function scheduleTestNotification() {
+  if (!hasLocalNotifPlugin) {
+    throw new Error('Tes notifikasi lokal hanya tersedia di APK Android.');
+  }
+
+  const perm = await LocalNotifications.checkPermissions();
+  if (perm?.display !== 'granted') {
+    throw new Error(`Izin notifikasi belum diberikan (status: ${perm?.display || 'unknown'}).`);
+  }
+
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: generateNotifIds(1)[0],
+        title: 'Tes Notifikasi',
+        body: 'Ini notifikasi uji coba dari Jadwal Harian.',
+        channelId: CHANNEL_ID,
+        schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
+      },
+    ],
+  });
 }
 
 async function cancelScheduleNotifications(notifIds) {
@@ -1358,6 +1386,7 @@ async function createNewSchedule({
 
   // Jadwalkan notifikasi lokal
   let notifMsg = '';
+  let notifError = '';
   try {
     const { scheduledCount, mode } = await scheduleEscalationNotifications({
       scheduleId: finalId,
@@ -1371,11 +1400,12 @@ async function createNewSchedule({
       notifMsg = synced ? 'Tersimpan di Firestore' : 'Disimpan ke cache offline';
     }
   } catch (err) {
-    console.warn('Gagal menjadwalkan notifikasi:', err);
-    notifMsg = 'Tersimpan, notifikasi gagal dijadwalkan';
+    console.error('Gagal menjadwalkan notifikasi:', err);
+    notifError = err?.message || String(err);
+    notifMsg = `notifikasi gagal dijadwalkan: ${notifError}`;
   }
 
-  showToast(`Jadwal ditambahkan • ${notifMsg}`, 'success');
+  showToast(`Jadwal ditambahkan • ${notifMsg}`, notifError ? 'error' : 'success');
   return localItem;
 }
 
@@ -1386,6 +1416,7 @@ async function updateExistingSchedule(scheduleId, fields) {
   const isPending = item.status !== 'ACK';
   let notifIds = Array.isArray(item.notifIds) ? item.notifIds : [];
 
+  let notificationError = '';
   if (isPending) {
     await cancelScheduleNotifications(notifIds);
     notifIds = generateNotifIds(ESCALATION_COUNT);
@@ -1420,7 +1451,8 @@ async function updateExistingSchedule(scheduleId, fields) {
         notifIds,
       });
     } catch (err) {
-      console.warn('Gagal menjadwalkan ulang notifikasi:', err);
+      console.error('Gagal menjadwalkan ulang notifikasi:', err);
+      notificationError = err?.message || String(err);
     }
   }
 
@@ -1439,7 +1471,12 @@ async function updateExistingSchedule(scheduleId, fields) {
         notifIds: patch.notifIds,
         updatedAt: serverTimestamp(),
       });
-      showToast('Jadwal berhasil diperbarui.', 'success');
+      showToast(
+        notificationError
+          ? `Jadwal diperbarui, tetapi notifikasi gagal dijadwalkan: ${notificationError}`
+          : 'Jadwal berhasil diperbarui.',
+        notificationError ? 'error' : 'success'
+      );
       return;
     } catch (err) {
       console.warn('Gagal update online, antrekan offline:', err);
@@ -1460,7 +1497,12 @@ async function updateExistingSchedule(scheduleId, fields) {
       notifIds: patch.notifIds,
     },
   });
-  showToast('Perubahan disimpan offline (akan disinkronkan).', 'success');
+  showToast(
+    notificationError
+      ? `Perubahan disimpan offline, tetapi notifikasi gagal dijadwalkan: ${notificationError}`
+      : 'Perubahan disimpan offline (akan disinkronkan).',
+    notificationError ? 'error' : 'success'
+  );
 }
 
 async function acknowledgeSchedule(scheduleId, fallbackNotifIds = null) {
@@ -1565,6 +1607,7 @@ async function snoozeSchedule(scheduleId, minutes, fallbackNotifIds = null) {
   saveCache();
   renderAll();
 
+  let notificationError = '';
   try {
     await scheduleEscalationNotifications({
       scheduleId,
@@ -1573,7 +1616,8 @@ async function snoozeSchedule(scheduleId, minutes, fallbackNotifIds = null) {
       notifIds: newNotifIds,
     });
   } catch (err) {
-    console.warn('Gagal menjadwalkan ulang snooze:', err);
+    console.error('Gagal menjadwalkan ulang snooze:', err);
+    notificationError = err?.message || String(err);
   }
 
   const canWriteOnline =
@@ -1614,7 +1658,12 @@ async function snoozeSchedule(scheduleId, minutes, fallbackNotifIds = null) {
   }
 
   closeSnoozeModal();
-  showToast(`Ditunda +${minutes} menit • Pengingat disesuaikan.`, 'success');
+  showToast(
+    notificationError
+      ? `Ditunda +${minutes} menit, tetapi notifikasi gagal dijadwalkan: ${notificationError}`
+      : `Ditunda +${minutes} menit • Pengingat disesuaikan.`,
+    notificationError ? 'error' : 'success'
+  );
 }
 
 async function toggleSubtask(scheduleId, subtaskId) {
@@ -2557,6 +2606,18 @@ function bindEvents() {
   });
   el.settingsNotifBtn.addEventListener('click', requestNotificationPermission);
   el.settingsAlarmBtn.addEventListener('click', openExactAlarmSettings);
+  el.testNotifBtn.addEventListener('click', async () => {
+    el.testNotifBtn.disabled = true;
+    try {
+      await scheduleTestNotification();
+      showToast('Notifikasi uji coba dijadwalkan untuk 5 detik lagi.', 'success');
+    } catch (err) {
+      console.error('Gagal menjadwalkan notifikasi uji coba:', err);
+      showToast(`Tes notifikasi gagal: ${err?.message || String(err)}`, 'error');
+    } finally {
+      el.testNotifBtn.disabled = false;
+    }
+  });
   el.forceSyncBtn.addEventListener('click', async () => {
     if (!navigator.onLine) {
       showToast('HP sedang offline. Hubungkan internet terlebih dahulu.', 'error');

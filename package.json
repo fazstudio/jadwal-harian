@@ -1,6 +1,6 @@
 {
   "name": "jadwal-harian",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Aplikasi Android produktivitas & pengingat jadwal harian dengan OTA Live Update, eskalasi notifikasi lokal 1 jam sekali (maks 5x), kalender bulanan, offline cache, dan sinkronisasi realtime Firestore.",
   "private": true,
   "scripts": {
